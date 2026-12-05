@@ -76,3 +76,57 @@ I'm using Raspberry Pi 4 and Raspberry Pi 5 as the nodes on my Kubernetes cluste
 - Raspberry Pi 4 +  Raspberry Pi 5
 - Ubuntu Server 22.04
 - docker 20.10.12
+
+# TODOs — README enhancements
+
+The below are improvements to bring this README in line with how the cluster is actually managed (see `AGENTS.md`, which is checked into the repo). None of these change the cluster; they are docs-only.
+
+## Terraform → Helm
+
+- [ ] **Replace the Terraform deployment docs.** The "Software to run the terraform molecules", "Running the molecules", and "Order of molecules" sections still describe `terraform init/apply/backend/tfvars` as the way to deploy. Terraform is **not used anymore** — every app is deployed with `helm upgrade --install` (plus `kubectl apply` for cert issuers and secrets), run by hand. Remove/replace those sections with the Helm flow.
+- [ ] **Mark `*.tf` / `*.tftpl` under `molecules/` as reference only.** Read them for names, paths, and values, then turn them into helm values files (`*.values.yaml`). Do not run Terraform or add new `.tf` resources.
+- [ ] **Note to check live values first.** The repo's values often lag the live cluster (domain, image tags, TLS). Run `helm -n <ns> get values <release> -o yaml` before changing, and pass `--reuse-values` on upgrades unless you mean to replace them.
+- [ ] **Replace "Order of molecules" (k3s → cluster-resources).** k3s and cluster-resources were terraform molecules; document the current helm-based app deployment run from `molecules/cluster-resources` instead.
+
+## App deployment pattern (missing entirely)
+
+- [ ] **Add the `molecules/cluster-resources` layout table:**
+  - `apps/<app>/` — local helm charts for apps without a good upstream chart
+  - `config/externals/<app>/values.yaml` — values for upstream or local charts
+  - `config/externals/<app>/ingress-tls.values.yaml` — values for `lib/helm-chart-homelab-ingress-tls`
+  - `config/externals/<app>/pv.values.yaml` — values for `lib/helm-chart-openebs-persistence`
+  - `cert-issuers/issuer-prod--homelab-<app>.yaml` — cert-manager Issuer (Cloudflare DNS01) per namespace
+  - `lib/` — shared charts: ingress, ingress-tls, openebs PV/PVC
+- [ ] **Document "Adding an app":**
+  1. Namespace `homelab--<app>` (e.g. `homelab--paperless-ngx`). `--` joins a part to what it belongs to, as in `postgresql--<app>`. Older apps still use `homelab-<app>` (`homelab-immich`, `homelab-keycloak`) and will be migrated later — don't rename them as a side effect.
+  2. Storage: a `local` PV + PVC via `lib/helm-chart-openebs-persistence`, pinned to node `pi`, at `/homelab/drives/drive-2tb-1/app-data/<app>`. Release name `homelab-app-data-<app>`, PV `pv-homelab-app-data-<app>`, PVC `pvc-homelab-app-data-<app>`.
+  3. Postgres: one bitnami `postgresql` release per app, named `postgresql--<app>`. Its data lives at `/homelab/drives/drive-2tb-1/app-data/postgresql--<app>` through its own PV/PVC (`pvc-homelab-app-data-postgresql--<app>`), set as `primary.persistence.existingClaim`. Bitnami images now live under `bitnamilegacy/`.
+  4. The user creates host dirs: `local` PVs don't create their paths. Document the `mkdir`/`chown` steps for the user to run on `pi` (bitnami postgres runs as uid 1001). Don't run them yourself.
+  5. Ingress: `lib/helm-chart-homelab-ingress-tls` + an Issuer. Copy `cloudflare-apikey-secret` from `homelab` into the new namespace.
+  6. Put deploy steps in a README next to the app (see `apps/paperless-ngx/README.md`).
+- [ ] **Run helm commands from `molecules/cluster-resources`** so the `./lib` and `./apps` paths resolve.
+
+## Secrets
+
+- [ ] **Document secrets handling.** Never commit passwords, tokens, or keys. Read them from an existing secret (`existingSecret`, `secretKeyRef`) that the user creates with `kubectl create secret`.
+- [ ] **Document `{env:VAR}` placeholders.** If a value file needs a secret inline, use a `{env:VAR}` placeholder and render it with `env-substituter.sh` (writes `*.local.yaml`; don't commit those).
+- [ ] **Add a warning about leaked passwords.** Passwords already leaked on branch `chore/local-stuff`. Don't copy values from it without removing the credentials.
+
+## Cluster access for agents
+
+- [ ] **Document read-only access.** Use the read-only ServiceAccount from `docs/k8s-readonly-ai-serviceaccount.md`. It can't read Secrets or change anything.
+- [ ] **Document the change restriction.** Don't run `helm install/upgrade/uninstall`, `kubectl apply/delete`, or anything else that changes the cluster unless the user asks. Give them the commands to run.
+
+## Git workflow
+
+- [ ] **Document the worktree workflow.** Work in a worktree at `w/<branch>` (branch name == dir name, e.g. `feat-paperless-ngx`), based on `origin/main`. `/w` is gitignored.
+- [ ] **Document the commit rule.** Stage changes. Don't commit, push, or merge unless asked; the user opens the PR.
+
+## Cluster / images
+
+- [ ] **Document ARM64 first.** Nodes: `pi` (holds the data drive), `pi5`, `msi-pc-linux`. Pick images with arm64 builds.
+- [ ] **Point at `docs/tasks.md`** for known cluster problems.
+
+## Naming consistency
+
+- [ ] **`README.md` vs `readme.md`.** The root README file is lowercase `readme.md` while app subfolders use `README.md` and `AGENTS.md`/`CLAUDE.md` reference "README". Decide on one convention and rename/link accordingly.
