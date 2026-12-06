@@ -1,3 +1,9 @@
 # Overrides for apps/paperless-ngx. Defaults live in the chart's values.yaml.
 paperless:
   url: https://paperless.mrsauravsahu.in
+  # Keep OCR to one document at a time: the Paperless pod shares `pi` with the rest of the cluster.
+  extraEnv:
+    - name: PAPERLESS_TASK_WORKERS
+      value: "1"
+    - name: PAPERLESS_THREADS_PER_WORKER
+      value: "1"

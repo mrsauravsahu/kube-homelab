@@ -3,6 +3,7 @@ image:
   tag: "3.5.1"
   pullPolicy: IfNotPresent
 
+# Pins the Paperless pod to the node that holds its local PV (data, media, consume, export).
 nodeSelector:
   kubernetes.io/hostname: pi
 
@@ -34,6 +35,8 @@ database:
 
 redis:
   image: redis:7-alpine
+  # Redis has no volume, so it can run on any node. Leave empty; set a nodeSelector only to pin it.
+  nodeSelector: {}
 
 resources:
   requests:

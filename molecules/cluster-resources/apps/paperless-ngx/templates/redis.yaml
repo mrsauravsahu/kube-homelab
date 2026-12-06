@@ -13,8 +13,10 @@ spec:
       labels:
         app: paperless-ngx-redis
     spec:
+      {{- with .Values.redis.nodeSelector }}
       nodeSelector:
-        {{- toYaml .Values.nodeSelector | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: redis
           image: {{ .Values.redis.image }}

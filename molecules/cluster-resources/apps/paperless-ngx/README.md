@@ -11,7 +11,7 @@ in namespace `homelab--paperless-ngx`. Deployed with `helm` directly (no terrafo
 | `paperless-ngx` | `apps/paperless-ngx` | `config/externals/paperless-ngx/values.yaml` |
 | `paperless-ngx-ingress` | `lib/helm-chart-homelab-ingress-tls` | `config/externals/paperless-ngx/ingress-tls.values.yaml` |
 
-Run all commands from `molecules/cluster-resources`.
+Run all commands from `molecules/cluster-resources`. `NS` is set in step 2.
 
 ## 1. Create the host dirs (on node `pi`)
 
@@ -28,16 +28,27 @@ sudo mkdir -p /homelab/drives/drive-2tb-1/app-data/paperless-ngx/{data,media,con
 sudo chown -R 1000:1000 /homelab/drives/drive-2tb-1/app-data/paperless-ngx
 ```
 
-## 2. Namespace, secrets, cert issuer
+## 2. Namespace and volumes
+
+Helm creates the namespace (`--create-namespace`), so the first install is the PV/PVC releases. Run it before the secrets.
 
 ```bash
-kubectl create namespace homelab--paperless-ngx
+NS=homelab--paperless-ngx
 
-kubectl -n homelab--paperless-ngx create secret generic postgresql--paperless-ngx \
+helm upgrade --install homelab-app-data-postgresql--paperless-ngx ./lib/helm-chart-openebs-persistence \
+  -n $NS --create-namespace -f config/externals/postgresql--paperless-ngx/pv.values.yaml
+helm upgrade --install homelab-app-data-paperless-ngx ./lib/helm-chart-openebs-persistence \
+  -n $NS --create-namespace -f config/externals/paperless-ngx/pv.values.yaml
+```
+
+## 3. Secrets and cert issuer
+
+```bash
+kubectl -n $NS create secret generic postgresql--paperless-ngx \
   --from-literal=postgres-password="$(openssl rand -base64 24)" \
   --from-literal=password="$(openssl rand -base64 24)"
 
-kubectl -n homelab--paperless-ngx create secret generic paperless-ngx \
+kubectl -n $NS create secret generic paperless-ngx \
   --from-literal=secret-key="$(openssl rand -base64 48)" \
   --from-literal=admin-user=admin \
   --from-literal=admin-password='<choose-one>'
@@ -46,22 +57,15 @@ kubectl get secret cloudflare-apikey-secret -n homelab -o yaml | \
   sed 's/namespace: homelab$/namespace: homelab--paperless-ngx/' | \
   grep -vE '^\s+(resourceVersion|uid|creationTimestamp):' | kubectl apply -f -
 
-kubectl apply -n homelab--paperless-ngx -f cert-issuers/issuer-prod--homelab-paperless-ngx.yaml
+kubectl apply -n $NS -f cert-issuers/issuer-prod--homelab-paperless-ngx.yaml
 ```
 
 `admin-user` / `admin-password` only create the superuser on first start. You can delete
 those keys afterwards.
 
-## 3. Install
+## 4. Install
 
 ```bash
-NS=homelab--paperless-ngx
-
-helm upgrade --install homelab-app-data-postgresql--paperless-ngx ./lib/helm-chart-openebs-persistence \
-  -n $NS -f config/externals/postgresql--paperless-ngx/pv.values.yaml
-helm upgrade --install homelab-app-data-paperless-ngx ./lib/helm-chart-openebs-persistence \
-  -n $NS -f config/externals/paperless-ngx/pv.values.yaml
-
 helm upgrade --install postgresql--paperless-ngx oci://registry-1.docker.io/bitnamicharts/postgresql \
   -n $NS -f config/externals/postgresql--paperless-ngx/values.yaml
 
@@ -75,9 +79,20 @@ helm upgrade --install paperless-ngx-ingress ./lib/helm-chart-homelab-ingress-tl
 Check:
 
 ```bash
-kubectl -n $NS get pods,pvc,certificate
+kubectl -n $NS get pods,pvc,certificate -o wide
 kubectl -n $NS logs deploy/paperless-ngx -f
 ```
+
+## Where things run
+
+Only what mounts the data lives on `pi`. The PVs are `local` volumes on `pi`'s drive, so those pods are pinned there.
+Everything else can run on any node.
+
+| Workload | Node | Why |
+| --- | --- | --- |
+| `postgresql--paperless-ngx` | `pi` | Data dir on `pi`'s drive (`primary.nodeSelector`) |
+| `paperless-ngx` | `pi` | Mounts `data`, `media`, `consume`, `export` from the same drive (`nodeSelector`) |
+| `paperless-ngx-redis` | any | No volume (`redis.nodeSelector` is empty) |
 
 ## Upgrade
 
