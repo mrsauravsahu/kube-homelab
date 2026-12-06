@@ -2,11 +2,46 @@
 
 Open follow-ups for kube-homelab.
 
-## Cluster stability (2026-11-07) — do first
+## Outage follow-ups (2026-12-06) — do first
+
+Both servers were down and `pi` then crash-looped. What happened and the fixes are in [etcd-recovery.md](etcd-recovery.md).
+
+Done:
+
+- [x] `pi` reset to a single-member etcd (`--cluster-reset`)
+- [x] `pi5` DNS and clock fixed (`systemd-resolved` restart), image pulls work
+- [x] `pi5` rejoined as a k3s **agent** (`agent.conf` drop-in + `/etc/rancher/k3s/config.yaml`), node Ready
+- [x] `payobills` `transaction-syncer-*` CronJobs suspended; their Jobs and ~2,400 orphaned pods deleted
+- [x] 14 pods stuck Terminating on `msi-pc-linux` force-deleted
+- [x] 10 Rancher namespaces + `homelab-grafana` stuck Terminating removed (stale `v1.ext.cattle.io` APIService deleted, dead `controller.cattle.io/namespace-auth` finalizers stripped)
+- [x] Rancher `cleanup-job` in `kube-system` deleted (failed 2026-03-28)
+
+Also done (later):
+
+- [x] `payobills` CronJobs hardened live and still **suspended**. They are hand-made and not in any repo; follow-ups are in `payobills/docs/tasks.md`
+- [x] `cleanup-admin` ClusterRoleBinding and `cleanup-service-account` deleted (it was `cluster-admin`)
+- [x] `affine-postgres` recovered: the 8-byte all-zero `pg_logical/replorigin_checkpoint` moved aside (`replorigin_checkpoint.bad-2026-12-06`), `affine` scaled back up. Full copy of the data dir at `/homelab/drives/drive-2tb-1/app-data/affine/postgres.bak-2026-12-06` on `pi`
+- [x] `.DS_Store` in `.gitignore`
+- [x] `msi-pc-linux` node object deleted (it was NotReady since 2026-10-31). The cluster is `pi` (server) + `pi5` (agent)
+
+Open:
+
+- [ ] **Rejoin `msi-pc-linux` as a k3s agent** (192.168.200.199, Ubuntu 26.04, docker 29.1.3). Same recipe as `pi5`, see "Rejoin a node as an agent" in [etcd-recovery.md](etcd-recovery.md): power it on, fix DNS/clock first (`getent ahostsv4 registry-1.docker.io`, `timedatectl`), `sudo systemctl stop k3s` and `rm -rf /var/lib/rancher/k3s/server/db` if it was a server, write `/etc/rancher/k3s/config.yaml` (`server: https://192.168.200.200:6443`, `token`, `docker: true`, `node-ip: 192.168.200.199`), add the `agent.conf` drop-in. The node object is already deleted, so it registers fresh
+- [ ] **PVs pinned to `msi-pc-linux`** keep these workloads Pending until the node is back: `pv-homelab-app-data-ollama` (`ollama`), `pv-homelab-app-data-postgresql--openwebui` (`homelab-openwebui`) and the `local-path` volume `redis-data-infra-redis-master-0` (`payobills-infra`). Their data is on that node's disk, so rejoin it with the same hostname and paths. Do not delete those PVs/PVCs
+- [ ] `payobills` CronJobs: export to a manifest or ArgoCD app, set resources, then unsuspend. See `payobills/docs/tasks.md`. Also there: `infra-redis-master-0` Pending (PV pinned to `msi-pc-linux`)
+- [ ] Delete the Affine leftovers once Affine is confirmed healthy: `postgres.bak-2026-12-06`, `pg_logical/replorigin_checkpoint.bad-2026-12-06`, and the 152 MB `core` dump in the postgres data dir
+- [ ] `victoria-metrics-...-server-0` and `loki-stack-0` are stuck `ContainerCreating` on `pi5`: their `local-path` volume dirs (`/var/lib/rancher/k3s/storage/pvc-..._homelab-victoria-metrics_...` and `..._homelab_storage-loki-stack-0`) do not exist there. Find where the data is (`pi` or `msi-pc-linux`), then either recreate the dir on the node the PV is pinned to, or delete the PVC to start empty (loses metrics/logs history)
+- [ ] `loki-stack-chunks-cache-0` is Pending: `Insufficient memory` on `pi` and `pi5`. Lower its memory request or move something off `pi`
+- [ ] `svclb-ingress-nginx-controller` shows Error with 60 restarts. Its containers are Running on `pi` now, so check whether it is still a problem
+- [ ] 71 `*.cattle.io` CRDs are still installed from Rancher. **Do not delete `addons.k3s.cattle.io` or `etcdsnapshotfiles.k3s.cattle.io`: those are k3s's own.** The Rancher ones (`management`, `catalog`, `provisioning`, `fleet`, `project`...) hold ~400 stale objects; deleting a CRD deletes them
+- [ ] The `pi5` k3s unit still holds the join token in plain text (`systemctl cat k3s` shows it). Move it to a root-only env file and rotate it
+- [ ] `k3s` on `pi` is `enabled`, so a reboot starts it again. If a Job pile is ever back, clear it before rebooting
+
+## Cluster stability (2026-11-07)
 
 The API keeps dropping and `pi` carries almost everything.
 
-- [ ] **`pi5` can't pull any image.** 107 of 110 pods there are `ImagePullBackOff` (argo-cd controller, loki, victoria-metrics, payobills parser, `svclb-ingress-nginx`), from every registry. Diagnose on `pi5`:
+- [x] ~~**`pi5` can't pull any image.**~~ Fixed 2026-12-06: `systemd-resolved` stub was wedged, see [etcd-recovery.md](etcd-recovery.md). Original notes: 107 of 110 pods there are `ImagePullBackOff` (argo-cd controller, loki, victoria-metrics, payobills parser, `svclb-ingress-nginx`), from every registry. Diagnose on `pi5`:
   ```sh
   docker pull rancher/klipper-lb:v0.4.9
   df -h / /var/lib/docker
@@ -15,15 +50,15 @@ The API keeps dropping and `pi` carries almost everything.
   resolvectl query registry-1.docker.io
   sudo journalctl -u docker --since "1 hour ago" --no-pager | grep -iE "error|pull" | tail -10
   ```
-- [ ] **`pi5` kubelet restarts** every 5–50 min with `NodePasswordValidationFailed: hash does not match`
-- [ ] **etcd has only 2 members** (`pi`, `pi5`), so any stall on either takes the API down. Add a third server (e.g. `msi-pc-linux`) or run a single etcd on `pi5`
+- [ ] **`pi5` kubelet restarts** every 5–50 min with `NodePasswordValidationFailed: hash does not match`. Re-check now that `pi5` is a fresh agent; it was Ready after rejoining
+- [x] ~~**etcd has only 2 members**~~ Now a single member on `pi`; `pi5` is an agent. If you want HA later, go to 3 servers (e.g. add `msi-pc-linux`), not 2
 - [ ] **`pi` is out of memory:** 70 MB free, 100 MB swap full, `kswapd0` at 32%, ~50% system CPU, load ~11 on 4 cores. `k3s-server` restarts under it. Stopgap zram:
   ```sh
   sudo apt install zram-tools
   echo -e "ALGO=zstd\nPERCENT=50" | sudo tee /etc/default/zramswap
   sudo systemctl restart zramswap
   ```
-- [ ] `msi-pc-linux` NotReady since 2026-10-31
+- [x] ~~`msi-pc-linux` NotReady since 2026-10-31~~ Node removed 2026-12-06, rejoin as an agent is tracked in the outage section above
 - [ ] User `systemd` for `pi` has 29h CPU this boot: `systemctl --user list-units --state=running`
 - [ ] Later: move k3s from Docker to its built-in containerd (`dockerd` + `containerd` ≈ 38% CPU on `pi`)
 

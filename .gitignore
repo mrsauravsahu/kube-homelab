@@ -23,3 +23,10 @@ plan.json
 
 # all secrets, filled from secrets.example.yaml (see env-substituter.sh)
 /secrets.yaml
+
+# read-only ServiceAccount kubeconfig for agents (docs/k8s-readonly-ai-serviceaccount.md)
+/ai-readonly.yaml
+
+
+# macOS
+.DS_Store
