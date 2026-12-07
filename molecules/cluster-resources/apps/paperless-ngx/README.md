@@ -88,6 +88,29 @@ helm upgrade paperless-ngx ./apps/paperless-ngx -n homelab--paperless-ngx \
   --reuse-values -f config/externals/paperless-ngx/values.yaml
 ```
 
+## Payobills integration
+
+The payobills `files` service copies every uploaded bill statement into Paperless,
+tagged `payobills` and `bill-statement` (the tags are created if missing). NocoDB stays
+the source of truth; if Paperless is unreachable, the upload still succeeds and the
+error is logged.
+
+It calls `http://paperless-ngx.homelab--paperless-ngx.svc.cluster.local:8000` and only
+turns on once it has an API token:
+
+1. In Paperless, open **Profile → API Auth Token** and generate a token (use a dedicated
+   `payobills` user if you want to keep its documents separate).
+2. Store it in the payobills namespace and restart `files`:
+
+```bash
+kubectl -n payobills create secret generic paperless-ngx-token --from-literal=token='<token>'
+kubectl -n payobills rollout restart deploy/files
+kubectl -n payobills logs deploy/files | grep -i paperless   # "Paperless-ngx enabled at ..."
+```
+
+Override `PAPERLESS_TAGS` / `PAPERLESS_FILE_TYPES` in the files chart values to change
+the tags, or to also copy `TRANSACTION_RECEIPT` files.
+
 ## Notes
 
 - DNS: point `paperless.mrsauravsahu.in` at the ingress, like the other subdomains.
