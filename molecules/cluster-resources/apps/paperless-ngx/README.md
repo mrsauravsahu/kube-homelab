@@ -88,28 +88,25 @@ helm upgrade paperless-ngx ./apps/paperless-ngx -n homelab--paperless-ngx \
   --reuse-values -f config/externals/paperless-ngx/values.yaml
 ```
 
-## Payobills integration
+## API access for in-cluster clients
 
-The payobills `files` service copies every uploaded bill statement into Paperless,
-tagged `payobills` and `bill-statement` (the tags are created if missing). NocoDB stays
-the source of truth; if Paperless is unreachable, the upload still succeeds and the
-error is logged.
+Other workloads in the cluster can call the Paperless REST API
+([docs](https://docs.paperless-ngx.com/api/)) directly, without going through the ingress:
 
-It calls `http://paperless-ngx.homelab--paperless-ngx.svc.cluster.local:8000` and only
-turns on once it has an API token:
-
-1. In Paperless, open **Profile → API Auth Token** and generate a token (use a dedicated
-   `payobills` user if you want to keep its documents separate).
-2. Store it in the payobills namespace and restart `files`:
-
-```bash
-kubectl -n payobills create secret generic paperless-ngx-token --from-literal=token='<token>'
-kubectl -n payobills rollout restart deploy/files
-kubectl -n payobills logs deploy/files | grep -i paperless   # "Paperless-ngx enabled at ..."
+```
+http://paperless-ngx.homelab--paperless-ngx.svc.cluster.local:8000
 ```
 
-Override `PAPERLESS_TAGS` / `PAPERLESS_FILE_TYPES` in the files chart values to change
-the tags, or to also copy `TRANSACTION_RECEIPT` files.
+Give each client its own user and token:
+
+1. In **Settings → Users & Groups**, create a user for the client. To upload and tag
+   documents it needs **Document: add** and **Tag: view, add**. Add other permissions
+   only if the client needs them.
+2. Log in as that user, open **Profile → API Auth Token** and generate a token.
+   Generating a token **replaces** that user's previous token, and any client still
+   using the old one stops working. That is why each client gets its own user.
+3. Give the token to the client. It goes in the client's own namespace and config (for
+   example, a secret there). Nothing in this namespace changes.
 
 ## Notes
 
