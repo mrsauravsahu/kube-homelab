@@ -88,6 +88,26 @@ helm upgrade paperless-ngx ./apps/paperless-ngx -n homelab--paperless-ngx \
   --reuse-values -f config/externals/paperless-ngx/values.yaml
 ```
 
+## API access for in-cluster clients
+
+Other workloads in the cluster can call the Paperless REST API
+([docs](https://docs.paperless-ngx.com/api/)) directly, without going through the ingress:
+
+```
+http://paperless-ngx.homelab--paperless-ngx.svc.cluster.local:8000
+```
+
+Give each client its own user and token:
+
+1. In **Settings → Users & Groups**, create a user for the client. To upload and tag
+   documents it needs **Document: add** and **Tag: view, add**. Add other permissions
+   only if the client needs them.
+2. Log in as that user, open **Profile → API Auth Token** and generate a token.
+   Generating a token **replaces** that user's previous token, and any client still
+   using the old one stops working. That is why each client gets its own user.
+3. Give the token to the client. It goes in the client's own namespace and config (for
+   example, a secret there). Nothing in this namespace changes.
+
 ## Notes
 
 - DNS: point `paperless.mrsauravsahu.in` at the ingress, like the other subdomains.
