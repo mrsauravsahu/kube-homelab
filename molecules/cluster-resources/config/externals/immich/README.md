@@ -25,3 +25,17 @@ will roll the image back. To touch only the workers, skip the file:
 
 The server pod is recreated (a few minutes of downtime). To go down to 1 worker, also set
 `worker1: null`. Workers can't move to `pi5`: the pod mounts local PVs pinned to `pi`.
+
+## Memory limits (`resources` on `main`, `worker`, `worker1`)
+
+Each container has a memory request and limit, so a worker that grows is OOM-killed and restarts
+by itself, and the API container keeps its reserved memory. Values: request 512Mi / limit 1Gi
+on `main` and each worker (live use on 2026-12-21: `main` ~430Mi, workers ~800Mi each). Re-check and adjust:
+
+```bash
+kubectl -n homelab-immich top pod --containers
+kubectl -n homelab-immich get pod -l app.kubernetes.io/name=server -o jsonpath='{range .items[*].status.containerStatuses[*]}{.name}{" restarts="}{.restartCount}{" last="}{.lastState.terminated.reason}{"\n"}{end}'
+```
+
+Apply the same way as the workers (`--reset-then-reuse-values`). Mind the stale-values warning
+above: `-f values.yaml` also resets `image.tag`.

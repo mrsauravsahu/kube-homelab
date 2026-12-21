@@ -85,13 +85,49 @@ server:
   image:
     repository: ghcr.io/immich-app/immich-server
     pullPolicy: IfNotPresent
-  # Live release (chart immich-0.10.3) runs the API (`main`) plus background containers `worker`,
-  # `worker1`, `worker2` in one pod. ~500 MB each on `pi`, so run 2: delete `worker2`.
-  # `null` only deletes a key with --reset-then-reuse-values (not --reuse-values). See README.md.
+  # Two pods: `main` = API only, `workers` = background jobs. Live release (chart immich-0.10.3)
+  # used to run the API and the workers as containers of one pod, so busy workers starved the API
+  # (failed liveness probes) and any eviction took both. `null` deletes the old containers from
+  # `main`, which only works with --reset-then-reuse-values. See README.md.
   controllers:
     main:
       containers:
-        worker2: null
+        main:
+          resources:
+            requests:
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+        worker: null
+        worker1: null
+    workers:
+      type: deployment
+      strategy: Recreate
+      containers:
+        worker: &worker
+          image:
+            repository: ghcr.io/immich-app/immich-server
+            tag: v2.6.1
+          env: &worker-env
+            DB_DATABASE_NAME: immichdb
+            DB_HOSTNAME: postgresql--immich.homelab-immich.svc.cluster.local
+            DB_USERNAME: postgres
+            DB_PASSWORD:
+              valueFrom:
+                secretKeyRef:
+                  name: postgresql--immich
+                  key: postgres-password
+            IMMICH_MACHINE_LEARNING_URL: '{{ printf "http://%s-machine-learning:3003" .Release.Name }}'
+            IMMICH_WORKERS_EXCLUDE: api
+            REDIS_HOSTNAME: immich-redis-master.homelab-immich.svc.cluster.local
+          resources:
+            requests:
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+        worker1:
+          <<: *worker
+          env: *worker-env
   persistence:
     externals:
       enabled: true
