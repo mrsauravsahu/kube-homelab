@@ -1,0 +1,23 @@
+# Values for the `immich-redis` release (bitnami/redis chart 25.3.8, namespace homelab-immich).
+# Immich only keeps BullMQ job queues and cache in Redis, which it can rebuild, so
+# nothing is persisted: no PVC, no AOF, no RDB. Runs on `pi5` to keep `pi`'s disk free.
+# See README.md next to this file for the deploy steps.
+
+architecture: standalone
+auth:
+  enabled: false
+
+# Replaces the chart default, which turns AOF on and loads the redisearch/rejson modules.
+commonConfiguration: |-
+  appendonly no
+  save ""
+
+master:
+  persistence:
+    enabled: false
+  nodeSelector:
+    kubernetes.io/hostname: pi5
+  readinessProbe:
+    timeoutSeconds: 5
+  livenessProbe:
+    timeoutSeconds: 5
