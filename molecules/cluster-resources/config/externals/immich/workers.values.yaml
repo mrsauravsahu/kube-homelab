@@ -1,9 +1,0 @@
-# Overrides for the live `immich` release (chart immich-0.10.3): run 2 background workers, not 3.
-# The live release defines containers `worker`, `worker1`, `worker2` next to `main` (API) in the
-# one immich-server pod. `null` deletes a key when merged with --reuse-values.
-# Each worker uses ~500 MB on `pi`, which runs out of memory. Apply steps: README.md.
-server:
-  controllers:
-    main:
-      containers:
-        worker2: null

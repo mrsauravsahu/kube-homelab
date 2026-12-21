@@ -85,6 +85,13 @@ server:
   image:
     repository: ghcr.io/immich-app/immich-server
     pullPolicy: IfNotPresent
+  # Live release (chart immich-0.10.3) runs the API (`main`) plus background containers `worker`,
+  # `worker1`, `worker2` in one pod. ~500 MB each on `pi`, so run 2: delete `worker2`.
+  # `null` only deletes a key with --reset-then-reuse-values (not --reuse-values). See README.md.
+  controllers:
+    main:
+      containers:
+        worker2: null
   persistence:
     externals:
       enabled: true
