@@ -68,6 +68,7 @@ Biggest memory on `pi`: prometheus-server 1.1 GB, immich-server 1.08 GB (api + 3
 
 - [ ] Move `immich-machine-learning` to `pi5` (doesn't need `/data`); give it a model cache volume on `pi5`
 - [ ] Move `prometheus-server` to `pi5`. Its `local-path` PVC is pinned to `pi`, so metrics history resets
+- [ ] Move `immich-redis` to `pi5` without persistence (AOF fsync stalls on `pi` kept it unready and stopped all Immich jobs): `config/externals/immich-redis/README.md`
 - [ ] Cut Immich workers from 3 to 1 (~500–700 MB). Repo values are stale (live: chart `immich-0.10.3`, `v2.6.1`; repo: `v1.119.0`, no worker containers). Get live values first:
   ```sh
   helm -n homelab-immich get values immich -o yaml
