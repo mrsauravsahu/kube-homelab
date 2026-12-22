@@ -1,0 +1,133 @@
+# Hugging Face Chat UI (chat-ui-db: app + embedded MongoDB) in front of the homelab llama-server.
+# Model backend: Service llama-cpp in ns inference (externals/llama-cpp), Qwen3.5-9B on MSI-PC-LINUX's GPU.
+#
+# URL (tailnet only; resolves to the pi's Tailscale IP): http://chat.100.114.222.43.nip.io
+# No login: anyone who can reach the tailnet address can chat.
+#
+# apply: kubectl apply -f chat-ui.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: homelab-chat-ui
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: chat-ui-data
+  namespace: homelab-chat-ui
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-ui
+  namespace: homelab-chat-ui
+  labels:
+    app: chat-ui
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # embedded MongoDB: one writer on the volume
+  selector:
+    matchLabels:
+      app: chat-ui
+  template:
+    metadata:
+      labels:
+        app: chat-ui
+    spec:
+      # An empty PVC hides the image's /data/db (Docker named volumes copy it, k8s volumes don't).
+      initContainers:
+        - name: init-db-dir
+          image: ghcr.io/huggingface/chat-ui-db:latest
+          command: ["sh", "-c", "mkdir -p /data/db"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      containers:
+        - name: chat-ui
+          image: ghcr.io/huggingface/chat-ui-db:latest
+          ports:
+            - name: http
+              containerPort: 3000
+          env:
+            - name: OPENAI_BASE_URL
+              value: http://llama-cpp.inference.svc.cluster.local:8080/v1
+            - name: OPENAI_API_KEY
+              value: sk-local # llama-server ignores it
+            - name: TASK_MODEL
+              value: qwen3.5-9b
+            - name: PUBLIC_APP_NAME
+              value: Homelab Chat
+            - name: PUBLIC_ORIGIN
+              value: http://chat.100.114.222.43.nip.io
+            # plain HTTP over the tailnet, so cookies can't be Secure-only
+            - name: COOKIE_SECURE
+              value: "false"
+            - name: COOKIE_SAMESITE
+              value: lax
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 1536Mi
+          startupProbe: # MongoDB + Node start slowly on a Pi
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: chat-ui-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-ui
+  namespace: homelab-chat-ui
+spec:
+  selector:
+    app: chat-ui
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: chat-ui
+  namespace: homelab-chat-ui
+  annotations:
+    hajimari.io/enable: "true"
+    hajimari.io/appName: chat
+    hajimari.io/icon: chat
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600" # long streamed answers
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: chat.100.114.222.43.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: chat-ui
+                port:
+                  name: http
