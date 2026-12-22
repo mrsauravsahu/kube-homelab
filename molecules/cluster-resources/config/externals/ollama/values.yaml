@@ -45,7 +45,7 @@ namespaceOverride: ""
 ollama:
   gpu:
     # -- Enable GPU integration
-    enabled: false
+    enabled: true
 
     # -- GPU type: 'nvidia' or 'amd'
     # If 'ollama.gpu.enabled', default value is nvidia
@@ -80,7 +80,7 @@ ollama:
     #  - llama2
     #  - mistral
     pull:
-      - llama3
+      - llama3.2-vision
 
     # -- List of models to load in memory at container startup
     # run:
