@@ -1,0 +1,38 @@
+# llama-server (llama.cpp, CUDA) running on MSI-PC-LINUX (192.168.200.202), outside the cluster.
+# Started by the systemd user unit llama-qwen3.5-9b.service on that host, which runs
+# repos/friday/localai/scripts/serve-llama-cpp--qwen3.5-9b.sh (GTX 1070 Ti, 64K context).
+#
+# In-cluster URL (OpenAI-compatible): http://llama-cpp.inference.svc.cluster.local:8080/v1
+# Model: qwen3.5-9b
+#
+# apply: kubectl apply -f llama-cpp.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: inference
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llama-cpp
+  namespace: inference
+spec:
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+---
+# Selector-less Service: traffic goes to the host IP listed here.
+apiVersion: v1
+kind: Endpoints
+metadata:
+  name: llama-cpp
+  namespace: inference
+subsets:
+  - addresses:
+      - ip: 192.168.200.202
+    ports:
+      - name: http
+        port: 8080
+        protocol: TCP
