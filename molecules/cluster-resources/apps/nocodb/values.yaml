@@ -65,6 +65,23 @@ resources: {}
   #   cpu: 100m
   #   memory: 128Mi
 
+# NocoDB can take minutes to boot on a loaded Raspberry Pi. The startup probe
+# holds off liveness/readiness until the app first responds (up to
+# periodSeconds * failureThreshold), so slow boots are not killed mid-start.
+probes:
+  startup:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 30
+  liveness:
+    periodSeconds: 20
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+
 autoscaling:
   enabled: false
   minReplicas: 1
