@@ -1,0 +1,21 @@
+# PV + PVC for lib/helm-chart-openebs-persistence.
+# Create the host dirs first, on node pi: see apps/ave/README.md
+storage: 200Gi
+storageClassName: openebs-hostpath
+pv:
+  enabled: true
+  name: pv-homelab-app-data-ave
+  path: /homelab/drives/drive-2tb-1/app-data/ave
+  accessModes:
+    - ReadWriteMany
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+      - matchExpressions:
+        - key: kubernetes.io/hostname
+          operator: In
+          values:
+          - pi
+pvc:
+  enabled: true
+  name: pvc-homelab-app-data-ave

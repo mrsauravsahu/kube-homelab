@@ -1,0 +1,48 @@
+image:
+  repository: ghcr.io/mrsauravsahu/ave
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+# Pull secrets for a private registry, e.g. [{name: ghcr}]
+imagePullSecrets: []
+
+nodeSelector: {}
+
+service:
+  port: 3000
+
+# ave has no login: only use a host that is private (LAN or VPN).
+ingress:
+  enabled: false
+  # Required when enabled, e.g. ave.example.com
+  host: ""
+  className: ""
+  # Secret holding the host's certificate; cert-manager creates it when annotated. Empty: no TLS
+  tlsSecret: ""
+  annotations: {}
+
+ave:
+  # Required: an existing PVC. ave gets subPath data/ (uid 1000), MongoDB gets subPath mongo/ (uid 999)
+  pvc: ""
+  # Secret with key: mongo-password (letters and digits only, it goes into a URL)
+  existingSecret: ave
+  # Model server, transcription switches and so on. See the README.
+  extraEnv: []
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 512Mi
+  limits:
+    # A 4K render alone takes about 3 GB; over the limit, the whole pod is restarted.
+    memory: 4Gi
+
+mongo:
+  # 4.4.18 is the last release that runs on a Raspberry Pi 4: later ones need ARMv8.2.
+  image: mongo:4.4.18
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
