@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ave-mongo
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ave-mongo
+  template:
+    metadata:
+      labels:
+        app: ave-mongo
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mongo
+          image: {{ .Values.mongo.image }}
+          args: ["--wiredTigerCacheSizeGB", "0.25"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: MONGO_INITDB_ROOT_USERNAME
+              value: ave
+            - name: MONGO_INITDB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.ave.existingSecret }}
+                  key: mongo-password
+          ports:
+            - containerPort: 27017
+          readinessProbe:
+            tcpSocket:
+              port: 27017
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.mongo.resources | nindent 12 }}
+          volumeMounts:
+            - name: ave
+              mountPath: /data/db
+              subPath: mongo
+            - name: configdb
+              mountPath: /data/configdb
+      volumes:
+        - name: ave
+          persistentVolumeClaim:
+            claimName: {{ required "ave.pvc is required" .Values.ave.pvc }}
+        - name: configdb
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ave-mongo
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app: ave-mongo
+  ports:
+    - port: 27017
+      targetPort: 27017

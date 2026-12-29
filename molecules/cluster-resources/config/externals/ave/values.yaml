@@ -1,0 +1,26 @@
+# This homelab's values for apps/ave. Defaults live in the chart's values.yaml.
+nodeSelector:
+  kubernetes.io/hostname: pi
+
+ingress:
+  enabled: true
+  # Not ave.mrsauravsahu.in: that is the web app on GitHub Pages.
+  host: pi.servers.ave.mrsauravsahu.in
+  className: nginx
+  tlsSecret: letsencrypt-prod-cert-secret-ave
+  annotations:
+    cert-manager.io/issuer: letsencrypt-prod--homelab-ave
+    hajimari.io/enable: "true"
+    hajimari.io/appName: "ave"
+    # Footage uploads are large and slow.
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-request-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+
+ave:
+  pvc: pvc-homelab-app-data-ave
+  extraEnv:
+    # Do not transcribe every new clip on its own: Whisper is slow on a Pi.
+    - name: AVE_AUTO_SUBTITLES
+      value: "0"
